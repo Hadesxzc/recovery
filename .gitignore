@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.img
+*.vhd
+*.vhdx
+*.map.json
+.scan_state.json
+.scan_found.jsonl

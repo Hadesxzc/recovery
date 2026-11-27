@@ -1,0 +1,49 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python: ["3.10", "3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - name: Core recovery (FAT16 / exFAT / MBR)
+        run: python tests/test_recovery.py
+      - name: Features (NTFS, formats, partial, dedupe, resume, rescue)
+        run: python tests/test_features.py
+      - name: Production (dates, partitions, safety, rejoin, video, one-pass)
+        run: python tests/test_production.py
+      - name: Fuzz (damaged disks, garbage files)
+        run: python tests/test_fuzz.py --quick
+
+  real-disks:
+    # Builds FAT32 / exFAT / NTFS disks with Windows' own format tools, deletes and
+    # quick-formats them, then checks recovery byte for byte. Runners are Administrator.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Build test disks
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP "realdisks"
+          New-Item -ItemType Directory -Force $work | Out-Null
+          python tests/real_disks/make_payload.py $work
+          ./tests/real_disks/make_vhds.ps1 -Work $work
+      - name: Recover and score
+        run: python tests/real_disks/test_real_disks.py ${{ runner.temp }}/realdisks
